@@ -6,6 +6,7 @@
 }
 
 :root {
+  --card-navy: #101b2b;
   --ink: #e7f1ee;
   --muted: #a0b3ba;
   --accent-ink: #8cd8cf;
@@ -25,9 +26,10 @@ html, body {
 }
 
 .card {
+  width: 1100px;
   color: var(--ink);
   background: radial-gradient(ellipse at 100% 0, rgba(236,185,102,.055) 0, transparent 42%),
-    linear-gradient(145deg, #142832, #101b2b 58%, #11242e);
+    linear-gradient(145deg, #142832, var(--card-navy) 58%, #11242e);
   border-radius: 28px;
   box-shadow: 0 22px 32px rgba(0,0,0,.5), inset 0 0 0 1px rgba(170,219,212,.12);
 }
@@ -80,7 +82,7 @@ html, body {
   background: linear-gradient(105deg, #276e64, #13677b);
   box-shadow: inset 0 0 0 1px rgba(133,224,204,.65);
 }
-.entry:is(.selected, [class*="highlight-"]) > span { color: #fff !important; border-color: rgba(255,255,255,.25); }
+.entry:is(.selected, [class*="highlight-"]) > span:not(.score-value) { color: #fff !important; border-color: rgba(255,255,255,.25); }
 .entry.selected .avatar { outline: 1px solid rgba(255,255,255,.8); }
 
 .title { color: var(--ink); font-weight: 850; letter-spacing: -.025em; text-transform: uppercase; }

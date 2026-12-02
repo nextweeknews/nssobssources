@@ -64,6 +64,19 @@ test("proxy accepts NSSR seasons and player pagination without exposing other AP
   assert.throws(() => upstreamURL("https://proxy.example/record_match"));
 });
 
+test("player matches request stats separately from ordinary cached results", async () => {
+  const proxy = harness();
+  const match = root + "/matches/season-1?player=123&limit=1";
+  for (const query of ["", "&include=stats"]) {
+    const url = match + query;
+    assert.equal((await proxy.request(url)).headers.get("X-NSSR-Cache"), "MISS");
+    assert.equal(proxy.calls.at(-1).url.searchParams.get("include"), query ? "stats" : null);
+    assert.equal((await proxy.request(url)).headers.get("X-NSSR-Cache"), "HIT");
+  }
+  assert.equal((await proxy.request(match + "&include=profiles")).status, 400);
+  assert.equal((await proxy.request(rankings.replace("include=profiles", "include=stats"))).status, 400);
+});
+
 test("proxy fails closed without a key even if data was previously cached", async () => {
   const proxy = harness();
   await proxy.request();

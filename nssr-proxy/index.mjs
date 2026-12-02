@@ -20,7 +20,7 @@ export function upstreamURL(requestURL) {
   const match = path.match(/^\/v1\/client\/DISCORD\|1550493522451234847\/matches\/(season-[1-9]\d{0,3})$/);
   if (!rankings && !match) throw new Error("Unsupported endpoint");
 
-  const allowed = new Set(rankings ? ["leaderboard", "format", "limit", "cursor", "include"] : ["format", "limit", "cursor", "player"]);
+  const allowed = new Set(["format", "limit", "cursor", "include", rankings ? "leaderboard" : "player"]);
   for (const key of incoming.searchParams.keys()) {
     if (!allowed.has(key) || incoming.searchParams.getAll(key).length !== 1) throw new Error("Unsupported query");
   }
@@ -37,13 +37,15 @@ export function upstreamURL(requestURL) {
   upstream.searchParams.set("limit", String(Number(limit)));
   if (rankings) {
     upstream.searchParams.set("leaderboard", season);
-    const include = incoming.searchParams.get("include");
-    if (include !== null && include !== "profiles") throw new Error("Invalid include");
-    if (include) upstream.searchParams.set("include", include);
   } else {
     const player = incoming.searchParams.get("player");
     if (!/^\d{1,20}$/.test(player || "")) throw new Error("Invalid player");
     upstream.searchParams.set("player", player);
+  }
+  const include = incoming.searchParams.get("include");
+  if (include !== null) {
+    if (include !== (rankings ? "profiles" : "stats")) throw new Error("Invalid include");
+    upstream.searchParams.set("include", include);
   }
   if (cursor) upstream.searchParams.set("cursor", cursor);
   upstream.searchParams.sort();
