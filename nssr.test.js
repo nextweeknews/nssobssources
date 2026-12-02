@@ -2,14 +2,15 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const fs = require("node:fs");
 const vm = require("node:vm");
-const { matchRows } = require("./nssr-match-results");
+const { matchRows, matchTitle } = require("./nssr-match-results");
 
 function client(respond, season = 1) {
   const calls = [];
   const context = vm.createContext({ window: {}, URL, URLSearchParams, AbortSignal,
     fetch: async url => {
       calls.push(new URL(url));
-      return { ok: true, json: async () => respond(new URL(url)) };
+      const data = respond(new URL(url));
+      return data instanceof Response ? data : { ok: true, json: async () => data };
     }
   });
   vm.runInContext(fs.readFileSync(`${__dirname}/nssr-config.js`, "utf8").replace("CURRENT_SEASON = 1", `CURRENT_SEASON = ${season}`), context);
@@ -72,8 +73,33 @@ test("NSSR history follows player cursors and retains full opponents and ties", 
   assert.ok(calls.every(url => url.searchParams.get("player") === "1" && url.pathname.endsWith("/matches/season-1")));
   const latest = await api.latestMatch("1");
   assert.equal(calls.at(-1).searchParams.get("limit"), "1");
+  assert.equal(calls.at(-1).searchParams.get("include"), "stats");
   assert.equal(latest.timestamp, 200);
   assert.equal(latest.results[1].players[0].player_id, "2");
+});
+
+test("results can load from the older proxy that rejects include=stats", async () => {
+  const { api, calls } = client(url => url.searchParams.has("include")
+    ? new Response(null, { status: 400 })
+    : { matches: [{ results: [{ place: 1, players: [{ player_id: "1" }] }] }] });
+  assert.equal((await api.latestMatch("1")).results[0].players[0].player_id, "1");
+  assert.deepEqual(calls.map(url => url.searchParams.get("include")), ["stats", null]);
+  const unavailable = client(() => new Response(null, { status: 502 }));
+  await assert.rejects(unavailable.api.latestMatch("1"), /502/);
+  assert.equal(unavailable.calls.length, 1);
+});
+
+test("match results use the recorded course and each player's score, including even par", () => {
+  for (const [course, title] of [["9-hole", "9-Hole Match Results"], ["18-hole", "18-Hole Match Results"]]) {
+    const players = [null, { course, score: -12 }, { course, score: 0 }, { course, score: "+2" }]
+      .map((stats, index) => ({ stats, player_id: String(index) }));
+    const rows = matchRows({ results: [{ place: 1, players }] }, { entries: [] });
+    assert.equal(matchTitle(rows), title);
+    assert.deepEqual(rows.map(row => row.score), [null, "-12", "E", "+2"]);
+  }
+  const rows = matchRows({ results: [{ place: 1, players: [{ player_id: "1" }] }] }, { entries: [] });
+  assert.equal(matchTitle(rows), "Match Results");
+  assert.equal(rows[0].score, null);
 });
 
 test("NSSR handles empty history and rejects malformed or looping pagination", async () => {

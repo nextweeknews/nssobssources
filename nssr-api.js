@@ -8,7 +8,11 @@
     const url = new URL(`${base}${path}`);
     url.search = new URLSearchParams({ format: config.DEFAULT_FORMAT, ...params });
     const response = await fetch(url, { signal: AbortSignal.timeout(12000) });
-    if (!response.ok) throw new Error(`NSSR data request failed (${response.status})`);
+    if (!response.ok) {
+      const error = new Error(`NSSR data request failed (${response.status})`);
+      error.status = response.status;
+      throw error;
+    }
     return response.json();
   }
 
@@ -41,7 +45,16 @@
   }
 
   async function latestMatch(playerId) {
-    const data = await get(`/matches/${encodeURIComponent(season)}`, { player: playerId, limit: 1 });
+    const path = `/matches/${encodeURIComponent(season)}`;
+    const params = { player: playerId, limit: 1 };
+    let data;
+    try {
+      data = await get(path, { ...params, include: "stats" });
+    } catch (error) {
+      // Proxies predating match stats reject the include parameter.
+      if (error.status !== 400) throw error;
+      data = await get(path, params);
+    }
     if (!Array.isArray(data.matches)) throw new Error("NSSR matches unavailable");
     // Keep the full opponent results; a player-filtered API request returns the whole match.
     return data.matches.find(match => match.results?.some(result =>

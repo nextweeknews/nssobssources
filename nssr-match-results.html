@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>NSSR Previous Match Results</title>
+  <title>NSSR Match Results</title>
 
   <style>
     html, body {
@@ -19,42 +19,45 @@
     .card {
       position: relative;
       flex-shrink: 0;
-      width: 1720px;
       background: rgba(15, 23, 42, 1);
       border-radius: 24px;
-      padding: 48px 50px;
+      padding: 32px;
       display: flex;
       flex-direction: column;
       align-items: stretch;
-      transition: height 0.4s ease;
       color: #e9eef8;
       box-shadow: 0 32px 32px rgba(0,0,0,0.65);
       box-sizing: border-box;
     }
 
     .title {
-      font-size: 56px;
+      font-size: 44px;
       color: #c7d7ff;
       font-weight: 900;
       text-transform: uppercase;
       letter-spacing: .035em;
-      margin-bottom: 24px;
+      margin-bottom: 16px;
       text-align: center;
     }
 
-    /* TEMP: removed Rank Delta column */
     .header-row,
     .entry {
       display: grid;
-      grid-template-columns: 150px 1fr 200px 130px 180px; /* Place | Player | Elo | +/- | Rank */
+      grid-template-columns: 104px minmax(0, 1fr) 152px 112px 116px;
       align-items: center;
     }
 
+    .card.has-scores :is(.header-row, .entry) {
+      grid-template-columns: 104px minmax(0, 1fr) 116px 152px 112px 116px;
+    }
+
+    .card:not(.has-scores) :is(.score-heading, .score-value) { display: none; }
+
     .header-row {
-      height: 60px;
-      margin-bottom: 14px;
+      height: 46px;
+      margin-bottom: 10px;
       background: rgba(148, 163, 184, 0.12);
-      font-size: 24px;
+      font-size: 20px;
       font-weight: 700;
       text-transform: uppercase;
       color: #9ca3c7;
@@ -64,7 +67,7 @@
 
     .header-row span:nth-child(2) {
       text-align: left;
-      padding-left: 36px;
+      padding-left: 20px;
     }
 
     .header-row > span {
@@ -78,16 +81,16 @@
     #resultsList {
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 8px;
       opacity: 1;
       transition: opacity .3s ease;
     }
 
     .entry {
-      height: 70px;
+      height: 60px;
       background: rgba(255,255,255,0.07);
       border-radius: 14px;
-      font-size: 42px;
+      font-size: 34px;
       font-weight: 600;
       color: #fff;
       align-items: center;
@@ -95,33 +98,28 @@
     }
 
     .place {
-      font-size: 42px;
       font-weight: 900;
       text-align: center;
-      line-height: 1;
       color: #c7d7ff;
     }
 
     .player-name {
-      font-size: 36px;
+      font-size: 30px;
       font-weight: 600;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
       text-align: left;
-      padding-left: 36px;
-      padding-right: 36px;
+      padding: 0 20px;
     }
 
-    .elo-value, .rank-value {
-      font-size: 42px;
+    .score-value, .elo-value, .rank-value {
       font-weight: 900;
       text-align: center;
-      line-height: 1;
     }
 
     .elo-delta {
-      font-size: 36px;
+      font-size: 30px;
       text-align: center;
       position: relative;
       animation: pulseDelta 1.8s ease-in-out infinite;
@@ -144,10 +142,15 @@
 
     .entry > span {
       border-right: 2px solid rgba(255,255,255,0.14);
-      right: -1px;
-      height: 45px;
-      position: relative;
-      vertical-align: middle;
+      line-height: 40px;
+    }
+
+    .entry > .score-value {
+      display: grid;
+      place-items: center;
+      align-self: stretch;
+      background: white;
+      color: var(--card-navy);
     }
 
     .entry > span:last-child {
@@ -175,8 +178,9 @@
     }
 
     .loading, .error {
-      font-size: 36px;
+      font-size: 28px;
       width: 100%;
+      padding: 24px 0;
       text-align: center;
     }
 
@@ -192,11 +196,12 @@
 
 <body>
 <div class="card" id="card">
-  <div class="title">Previous Match Results</div>
+  <div class="title" id="matchTitle">Match Results</div>
 
   <div class="header-row">
     <span>Place</span>
     <span>Player</span>
+    <span class="score-heading">Score</span>
     <span>Elo</span>
     <span>+/-</span>
     <span>Rank</span>

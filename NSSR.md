@@ -7,8 +7,12 @@ Nintendo Switch Sports Resort Ranked League uses its own TeamUp league,
   latest three finishes, season Elo chart, and surrounding rankings. Shows the
   top 16, then up to five widening milestone rows and two neighbors on each side
   of the selected player. Rows scale to fit without scrolling.
-- `nssr-match-results.html?player_id=DISCORD_USER_ID`: 1720px-wide previous
-  match card, with the tracked player highlighted and height based on participants.
+- `nssr-match-results.html?player_id=DISCORD_USER_ID`: 1100px-wide results
+  card with the tracked player highlighted and height based on participants.
+  A recorded course sets the title to “9-Hole Match Results” or “18-Hole Match
+  Results”. The default title is “Match Results”. If anyone has a recorded
+  score, a Score column follows Player. Even par appears as E and missing
+  scores appear as a dash. With no scores, Player uses that space.
 
 Both pages poll every 15 seconds. Change `CURRENT_SEASON` in `nssr-config.js`
 to advance both pages: `1` means `season-1`, `2` means `season-2`, etc.
@@ -20,7 +24,8 @@ the default page size. Rankings and history follow pagination cursors;
 history is reloaded when the tracked player's match count changes. Names and
 avatars come from this new league, without the old NSS member directory or
 Worker webhook cache. Match results use the latest match involving the tracked
-player, including all opponents. The rank column captures current season ranks
+player, requesting `include=stats` for scores and course across all opponents.
+The rank column captures current season ranks
 when that match first loads and holds them until the player's match changes,
 matching the original graphic's behavior. It is not a historical rank lookup.
 
@@ -32,8 +37,7 @@ adapting the mint/teal selection bars, coral trim, warm medal accents, and soft 
 The palette is adapted for legible broadcast statistics: subdued teal highlights,
 warm medal colors, and soft red/amber/green percentage text on dark panels.
 The Elo chart uses teal with a coral endpoint. Inter is served from the existing
-bundled font, and the canvas outside each card stays transparent. The original
-card dimensions and leaderboard selection rules are preserved.
+bundled font, and the canvas outside each card stays transparent.
 
 ## Authenticated API proxy
 
