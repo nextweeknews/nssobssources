@@ -16,11 +16,21 @@ export function upstreamURL(requestURL) {
   const incoming = new URL(requestURL);
   const path = decodeURIComponent(incoming.pathname);
   const prefix = `/v1/client/${CLIENT_ID}`;
+  if (path === `${prefix}/players/profiles`) {
+    const ids = incoming.searchParams.get("ids")?.split(",") || [];
+    if ([...incoming.searchParams.keys()].length !== 1 || !ids.length || ids.length > 100 || ids.some(id => !/^\d{1,20}$/.test(id))) {
+      throw new Error("Invalid profile IDs");
+    }
+    const url = new URL(`https://api.teamupgg.com/v1/client/${encodeURIComponent(CLIENT_ID)}/players/profiles`);
+    url.searchParams.set("ids", [...new Set(ids)].sort().join(","));
+    return url;
+  }
   const rankings = path === `${prefix}/rankings`;
   const match = path.match(/^\/v1\/client\/DISCORD\|1550493522451234847\/matches\/(season-[1-9]\d{0,3})$/);
   if (!rankings && !match) throw new Error("Unsupported endpoint");
 
-  const allowed = new Set(["format", "limit", "cursor", "include", rankings ? "leaderboard" : "player"]);
+  const allowed = new Set(["format", "limit", "cursor", "include", "fresh", rankings ? "leaderboard" : "player"]);
+  if (incoming.searchParams.has("fresh") && incoming.searchParams.get("fresh") !== "1") throw new Error("Invalid freshness option");
   for (const key of incoming.searchParams.keys()) {
     if (!allowed.has(key) || incoming.searchParams.getAll(key).length !== 1) throw new Error("Unsupported query");
   }
@@ -39,8 +49,10 @@ export function upstreamURL(requestURL) {
     upstream.searchParams.set("leaderboard", season);
   } else {
     const player = incoming.searchParams.get("player");
-    if (!/^\d{1,20}$/.test(player || "")) throw new Error("Invalid player");
-    upstream.searchParams.set("player", player);
+    if (player !== null) {
+      if (!/^\d{1,20}$/.test(player)) throw new Error("Invalid player");
+      upstream.searchParams.set("player", player);
+    }
   }
   const include = incoming.searchParams.get("include");
   if (include !== null) {
@@ -55,26 +67,37 @@ export function upstreamURL(requestURL) {
 export async function handle(request, env, ctx, fetchUpstream, cache) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (request.method !== "GET") return json(405, "Only GET requests are allowed");
-  if (new URL(request.url).pathname === "/health") {
+  const url = new URL(request.url);
+  if (url.pathname === "/health") {
     return Response.json({ service: "nssr-teamup-api", configured: Boolean(env.TEAMUP_API_KEY) }, {
       status: env.TEAMUP_API_KEY ? 200 : 503, headers: { ...CORS, "Cache-Control": "no-store" }
     });
   }
   let upstream;
-  try { upstream = upstreamURL(request.url); }
+  try { upstream = upstreamURL(url); }
   catch { return json(400, "Unsupported NSSR data request"); }
   // Fail closed: never silently fall back to unauthenticated TeamUp reads.
   if (!env.TEAMUP_API_KEY) return json(503, "NSSR API key is not configured");
 
+  const fresh = url.searchParams.get("fresh") === "1";
   const cacheKey = new Request(new URL(upstream.pathname + upstream.search, request.url));
   let stage = "cache_read";
   try {
-    const cached = await cache.match(cacheKey);
+    const cached = fresh ? null : await cache.match(cacheKey);
     if (cached) return publicResponse(cached, "HIT");
     stage = "upstream_fetch";
+    const ids = upstream.searchParams.get("ids");
+    const headers = { "X-API-Key": env.TEAMUP_API_KEY, "Accept": "application/json" };
+    if (ids) {
+      // Team Up's read-only batch profile lookup uses a POST body.
+      upstream.searchParams.delete("ids");
+      headers["Content-Type"] = "application/json";
+    }
     const response = await fetchUpstream(upstream, {
-      method: "GET",
-      headers: { "X-API-Key": env.TEAMUP_API_KEY, "Accept": "application/json" },
+      method: ids ? "POST" : "GET",
+      body: ids ? JSON.stringify({ player_ids: ids.split(",") }) : undefined,
+      headers,
+      ...(fresh && { cache: "no-store" }),
       // Workers supports manual redirects; reject every non-2xx response below.
       redirect: "manual",
       signal: AbortSignal.timeout(10000)
@@ -90,6 +113,7 @@ export async function handle(request, env, ctx, fetchUpstream, cache) {
       return json(502, "TeamUp returned an unexpected response");
     }
     stage = "response";
+    if (fresh) return publicResponse(response, "BYPASS");
     const stored = new Response(response.body, { headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=15" } });
     ctx.waitUntil(cache.put(cacheKey, stored.clone()).catch(() => {
       console.warn(JSON.stringify({ event: "cache_write_failed" }));

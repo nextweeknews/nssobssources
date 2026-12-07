@@ -53,7 +53,7 @@ test("proxy accepts NSSR seasons and player pagination without exposing other AP
     rankings.replace("season-1", "Season_1"),
     rankings.replace("limit=250", "limit=251"),
     `${rankings}&include_hidden=true`, `${rankings}&limit=10`,
-    `${root}/matches/season-1?limit=1`,
+    `${root}/matches/season-1?include=profiles`,
     `${root}/matches/season-1?player=123&limit=101`,
     `${root}/matches/season-1?player=not-a-discord-id`,
     `${root}/rankings%ZZ?leaderboard=season-1`
@@ -75,6 +75,47 @@ test("player matches request stats separately from ordinary cached results", asy
   }
   assert.equal((await proxy.request(match + "&include=profiles")).status, 400);
   assert.equal((await proxy.request(rankings.replace("include=profiles", "include=stats"))).status, 400);
+});
+
+test("fresh standings and history pick up a recorded match even with a warm edge cache", async () => {
+  let resultCount = 1;
+  const proxy = harness(() => Response.json({ resultCount }));
+  for (const url of [rankings, root + "/matches/season-1?include=stats", root + "/matches/season-1?include=stats&cursor=next"]) {
+    assert.equal((await (await proxy.request(url)).json()).resultCount, resultCount);
+    resultCount++;
+    const response = await proxy.request(url + "&fresh=1");
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("Cache-Control"), "no-store");
+    assert.equal(response.headers.get("X-NSSR-Cache"), "BYPASS");
+    assert.equal((await response.json()).resultCount, resultCount);
+    const { url: upstream, init } = proxy.calls.at(-1);
+    assert.equal(upstream.searchParams.has("fresh"), false);
+    assert.equal(init.cache, "no-store");
+    assert.equal(upstream.searchParams.has("player"), false);
+    assert.equal(upstream.searchParams.get("cursor"), new URL(url).searchParams.get("cursor"));
+    assert.equal(init.headers["X-API-Key"], "synthetic-test-key");
+    assert.equal((await proxy.request(url + "&fresh=1", {}, {})).status, 503);
+    assert.equal((await proxy.request(url + "&fresh=bad")).status, 400);
+    assert.equal((await proxy.request(url + "&fresh=1&fresh=1")).status, 400);
+  }
+});
+
+test("ticker avatars use a keyed, bounded read-only batch profile request", async () => {
+  const proxy = harness();
+  const batch = root + "/players/profiles?ids=";
+  assert.equal((await proxy.request(batch + "456,123")).status, 200);
+  const { url, init } = proxy.calls[0];
+  assert.equal(url.search, "");
+  assert.ok(url.pathname.endsWith("/players/profiles"));
+  assert.equal(init.method, "POST");
+  assert.deepEqual(JSON.parse(init.body), { player_ids: ["123", "456"] });
+  assert.equal(init.headers["X-API-Key"], "synthetic-test-key");
+  assert.equal((await proxy.request(batch + "123,456")).headers.get("X-NSSR-Cache"), "HIT");
+  assert.equal((await proxy.request(batch + "123", {}, {})).status, 503);
+  assert.equal((await proxy.request(batch + "789")).headers.get("X-NSSR-Cache"), "MISS");
+  for (const invalid of ["", "abc", "1&extra=1", "1&ids=2", Array(101).fill("1").join(",")]) {
+    assert.equal((await proxy.request(batch + invalid)).status, 400);
+  }
 });
 
 test("proxy fails closed without a key even if data was previously cached", async () => {
